@@ -37,6 +37,22 @@ Inky Impression 7.3" (Spectra 6) colour e-paper display.
    sudo reboot
    ```
 
+5. Turn off Wi-Fi power saving. With it on, the Pi's Wi-Fi dozes
+   and the connection feels half-broken: SSH stalls, admin pages
+   time out, gateway pings spike to hundreds of milliseconds —
+   while plain page loads limp through. Fix it on the connection
+   you just joined, both for the current session and permanently:
+
+   ```
+   sudo iwconfig wlan0 power off
+   sudo nmcli connection modify "$(nmcli -g connection.id device show wlan0)" 802-11-wireless.powersave 2
+   ```
+
+   The setting is per-connection: a profile created later (a new
+   home's Wi-Fi, say) starts with power saving back on and needs
+   the same fix — see "Moving the frame to a new home" in
+   section 7.
+
 ## 2. Install the software
 
 ```
@@ -274,3 +290,54 @@ enabled and refuses to forget the Wi-Fi without it.
   reboots into Comitup's phone-friendly setup access point.
   Without Comitup the button refuses — forgetting the Wi-Fi
   would strand the frame.
+
+### Moving the frame to a new home
+
+The planned path is the Rehome button above: it forgets the
+current Wi-Fi, reboots into Comitup's setup access point
+(`comitup-####`), and you join that access point with a phone,
+pick the new network in the captive portal, and enter its
+password. The frame then joins as a normal client and the
+access point disappears.
+
+Two things that catch people out:
+
+- **Comitup owns the Wi-Fi radio.** Once Comitup is enabled,
+  if no known network is in range it lights its setup access
+  point on its own — and while it holds wlan0, manual joins
+  fail: nmtui reports "The base network connection was
+  interrupted". Don't fight it; join through the portal,
+  which is the designed path. (`nmcli device status` shows
+  wlan0 connected to `comitup-####` when the access point is
+  up.)
+- **Power saving is per-connection** (section 1, step 5). The
+  profile the portal creates for the new network starts with
+  power saving on, so apply the fix to it once the frame has
+  joined:
+
+  ```
+  sudo nmcli connection modify "$(nmcli -g connection.id device show wlan0)" 802-11-wireless.powersave 2
+  sudo nmcli connection up "$(nmcli -g connection.id device show wlan0)"
+  ```
+
+  If you ever address a connection by name and nmcli says
+  "unknown connection", check `nmcli connection show` — the
+  saved name may differ from the network name (a space in the
+  SSID does it), and the UUID form always works:
+  `sudo nmcli connection modify uuid <uuid> ...`.
+
+**No working monitor? Work headless.** A dead display adapter
+doesn't block a move. Plug the Pi into the new home's router
+with an Ethernet cable and it comes up wired: try the admin
+page at http://raspberrypi.local:8080, or find the Pi's
+address with a phone network scanner (e.g. Fing) and SSH in
+as the frame's user. From that shell you can install and
+enable Comitup if it's missing, then join the Wi-Fi through
+the portal as above — the SSH session rides the cable and
+survives the Wi-Fi switchover.
+
+**Verify before you leave:** unplug the Ethernet cable, wait
+half a minute, and load the admin page over Wi-Fi
+(http://<pi>:8080 — a manual refresh is normal; the browser
+was holding the page from the wired address). If it loads,
+the frame is home.
