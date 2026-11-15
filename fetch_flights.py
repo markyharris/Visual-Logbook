@@ -4,8 +4,10 @@
 Two sources, in order:
 
 1. FlightAware AeroAPI (primary) — needs the owner's key in
-   config.json (admin page → Settings). Last 14 days, completed
-   flights only, dedupe by fa_flight_id, true off/on times.
+   config.json (admin page → Settings). Last 10 days (the
+   endpoint's hard limit — a wider window is an HTTP 400),
+   completed flights only, dedupe by fa_flight_id, true
+   off/on times.
 2. OpenSky Network (free backup) — needs a free OpenSky account's
    API client ID + secret in config.json (admin page → Settings).
    OpenSky only serves historical flights to signed-in accounts,
@@ -39,7 +41,10 @@ import greatcircle  # noqa: E402
 import logbook  # noqa: E402
 
 API = "https://aeroapi.flightaware.com/aeroapi/flights/"
-WINDOW_DAYS = 14
+# AeroAPI /flights/{ident} rejects a start more than 10 days in
+# the past (HTTP 400, "date out of range"). 10 is the ceiling;
+# fetch_fa also shaves an hour off as clock-skew margin.
+WINDOW_DAYS = 10
 
 OS_API = "https://opensky-network.org/api/flights/aircraft"
 OS_TOKEN_URL = ("https://auth.opensky-network.org/auth/realms/"
@@ -53,8 +58,13 @@ OS_DAYS = 4            # complete UTC days back from yesterday
 
 def api_get(url, key):
     req = urllib.request.Request(url, headers={"x-apikey": key})
-    with urllib.request.urlopen(req, timeout=60) as r:
-        return json.load(r)
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return json.load(r)
+    except urllib.error.HTTPError as e:
+        # AeroAPI's error body says WHY (bad window, bad key);
+        # the bare status line hides it. Same helper as OpenSky.
+        raise _http_detail("FlightAware", e)
 
 
 def parse_flights(payload):
@@ -88,8 +98,10 @@ def fetch_fa(data, tail, key, now):
     """Append new FlightAware flights to data; return count."""
     known = {l.get("fa_id") for l in data["legs"]}
     end = now
-    start = now - datetime.timedelta(days=WINDOW_DAYS)
+    start = (now - datetime.timedelta(days=WINDOW_DAYS)
+             + datetime.timedelta(hours=1))
     q = urllib.parse.urlencode({
+        "ident_type": "registration",
         "start": start.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "end": end.strftime("%Y-%m-%dT%H:%M:%SZ")})
     url = f"{API}{urllib.parse.quote(tail)}?{q}"
