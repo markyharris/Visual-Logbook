@@ -109,10 +109,14 @@ python3 show_boot.py
 builds the boot image (cropped to 5:3, caption band with the tail
 number, converted to the panel's six colours) and puts it on the
 panel. To have it greet you at every power-up, install the boot
-service (§7): it shows the display plane's photo, waits the dwell
-time from the admin settings, then settles on the poster. E-paper
-holds its last image, so the photo is also simply what the frame
-shows whenever it's off.
+service (§7): once the network is up it first shows an address
+card — the network name and the admin page's full address,
+http://<ip>:8080 — for about 45 seconds, then the display
+plane's photo, waits the dwell time from the admin settings,
+then settles on the poster. If the frame isn't on a network
+(mid-rehome, say) the card is skipped and the boot is unchanged.
+E-paper holds its last image, so the photo is also simply what
+the frame shows whenever it's off.
 
 ## 6. Keeping it current (manual, for now)
 
@@ -300,6 +304,18 @@ pick the new network in the captive portal, and enter its
 password. The frame then joins as a normal client and the
 access point disappears.
 
+**Read the new address off the panel.** On the first power-up
+after the move — and at every power-up from then on — the
+frame shows an address card for about 45 seconds once it has
+joined: the network name and the full admin address,
+http://<ip>:8080, in large type, before the photo and poster.
+That card is how anyone in the new house finds the admin page
+without a network scanner or a phone call to the person who
+built the frame. Missed it? Reboot the frame and watch the
+panel. If no card appears within a couple of minutes, the
+frame hasn't joined — it's still sitting in Comitup setup or
+waiting on the network.
+
 Two things that catch people out:
 
 - **Comitup owns the Wi-Fi radio.** Once Comitup is enabled,
@@ -337,7 +353,7 @@ the portal as above — the SSH session rides the cable and
 survives the Wi-Fi switchover.
 
 **Verify before you leave:** unplug the Ethernet cable, wait
-half a minute, and load the admin page over Wi-Fi
-(http://<pi>:8080 — a manual refresh is normal; the browser
-was holding the page from the wired address). If it loads,
-the frame is home.
+half a minute, and load the admin page over Wi-Fi — reboot the
+frame and use the address its boot card shows (a manual
+refresh is normal; the browser was holding the page from the
+wired address). If it loads, the frame is home.

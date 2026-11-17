@@ -79,7 +79,10 @@ and poster:
 - `updater.py` — git-based update check ("Update available" flag)
   and Update now, in the admin. `rehome.py` + Comitup handle
   moving the frame to a new Wi-Fi network or owner.
-- `boot_sequence.py` — at power-up: the display plane's photo,
-  a dwell (admin setting), then its poster.
+- `boot_sequence.py` — at power-up: once the network is up, an
+  address card (`address_card.py`) showing the network name and
+  the admin page URL for ~45 seconds, then the display plane's
+  photo, a dwell (admin setting), and its poster. No network —
+  mid-rehome, say — skips the card and boots as before.
 - `rotate.py` — optional auto-rotation: cycle every plane's
   poster, minutes-per-poster set in the admin.
