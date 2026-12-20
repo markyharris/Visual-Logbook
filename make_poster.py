@@ -151,7 +151,7 @@ def main(out_path, data=None):
     timed = [l for l in draw if l["dep"] != l["arr"]]
     total_nm = sum(l["nm"] for l in legs)
     counts = Counter((min(l["dep"], l["arr"]), max(l["dep"], l["arr"]))
-                     for l in timed)
+                     for l in timed if not l.get("track"))
     longest = max(timed_all, key=lambda l: l["nm"]) if timed_all \
         else None
     first = min((l["date"] for l in legs), default=None)
@@ -184,10 +184,28 @@ def main(out_path, data=None):
 
     # ---- map --------------------------------------------------------
     MX0, MY0, MX1, MY1 = 46, 118, 754, 396
+    # Fit the map to what was actually flown: the drawn airports
+    # plus every saved track point. The margin is proportional
+    # to the span — the old fixed ±1.2° swamped short hops (a
+    # local AirCam log became one dot in a whole-state view).
+    # A minimum window keeps some country around a tight
+    # cluster and its labels on the chart.
     lats = [a["lat"] for a in airports.values()]
     lons = [a["lon"] for a in airports.values()]
-    lat0, lat1 = min(lats) - 1.2, max(lats) + 1.2
-    lon0, lon1 = min(lons) - 1.2, max(lons) + 1.2
+    for leg in draw:
+        for la, lo in leg.get("track") or []:
+            lats.append(la)
+            lons.append(lo)
+    pad_lat = min(1.2, max(0.06, (max(lats) - min(lats)) * 0.25))
+    pad_lon = min(1.2, max(0.06, (max(lons) - min(lons)) * 0.25))
+    lat0, lat1 = min(lats) - pad_lat, max(lats) + pad_lat
+    lon0, lon1 = min(lons) - pad_lon, max(lons) + pad_lon
+    if lat1 - lat0 < 0.4:
+        mid_lat_c = (lat0 + lat1) / 2
+        lat0, lat1 = mid_lat_c - 0.2, mid_lat_c + 0.2
+    if lon1 - lon0 < 0.4:
+        mid_lon_c = (lon0 + lon1) / 2
+        lon0, lon1 = mid_lon_c - 0.2, mid_lon_c + 0.2
     mid_lat = math.radians((lat0 + lat1) / 2)
     lon_span = (lon1 - lon0) * math.cos(mid_lat)
     lat_span = lat1 - lat0
@@ -256,6 +274,16 @@ def main(out_path, data=None):
         wdt = 2 if n == 1 else (3 if n == 2 else 4)
         d.line(pts, fill=RED, width=wdt, joint="curve")
 
+    # legs with a saved FlightAware track draw their real path.
+    # This is what shows a local flight — out and back to the
+    # same field — which has no arc to draw at all.
+    for leg in draw:
+        tr = leg.get("track") or []
+        if len(tr) < 2:
+            continue
+        pts = [xy(la, lo) for la, lo in tr]
+        d.line(pts, fill=RED, width=2, joint="curve")
+
     # compass rose, top-right of the map area, on a yellow disc
     cx, cy, r = MX1 - 30, MY0 + 30, 17
     d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=YELLOW)
@@ -303,6 +331,12 @@ def main(out_path, data=None):
                 f"{last.strftime('%b %-d, %Y').upper()}   ·   "
                 f"LONGEST LEG: {longest['dep']} → {longest['arr']} · "
                 f"{longest['nm']} NM")
+    elif first:
+        # every leg is out-and-back to the same field, so there
+        # is no longest leg to name
+        note = (f"{first.strftime('%b %-d').upper()} – "
+                f"{last.strftime('%b %-d, %Y').upper()}   ·   "
+                f"ALL FLIGHTS LOCAL")
     else:
         note = "NO FLIGHTS LOGGED YET"
     nw = d.textlength(note, font=f_note)

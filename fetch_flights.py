@@ -7,7 +7,10 @@ Two sources, in order:
    config.json (admin page → Settings). Last 10 days (the
    endpoint's hard limit — a wider window is an HTTP 400),
    completed flights only, dedupe by fa_flight_id, true
-   off/on times.
+   off/on times. Each flight's flown track is saved with its
+   leg (downsampled) so the poster draws the real path — the
+   only way a local out-and-back flight shows on the map.
+   Tracks are also backfilled for recent legs missing one.
 2. OpenSky Network (free backup) — needs a free OpenSky account's
    API client ID + secret in config.json (admin page → Settings).
    OpenSky only serves historical flights to signed-in accounts,
@@ -94,6 +97,42 @@ def parse_flights(payload):
     return out
 
 
+TRACK_CAP = 100        # poster paths need shape, not every ping
+
+
+def downsample_track(positions):
+    """[[lat, lon], ...] from AeroAPI track positions, thinned
+    to TRACK_CAP points at 4-decimal precision (~11 m) — plenty
+    for a poster, and a leg's JSON stays a couple of KB."""
+    pts = []
+    for p in positions or []:
+        try:
+            pt = (round(float(p["latitude"]), 4),
+                  round(float(p["longitude"]), 4))
+        except (KeyError, TypeError, ValueError):
+            continue
+        if not pts or pt != pts[-1]:
+            pts.append(pt)
+    if len(pts) > TRACK_CAP:
+        end = pts[-1]
+        step = -(-len(pts) // TRACK_CAP)     # ceil
+        pts = pts[::step]
+        if pts[-1] != end:
+            pts.append(end)
+    return [list(pt) for pt in pts]
+
+
+def fetch_track(key, fa_id):
+    """The flight's real path from FlightAware, downsampled, or
+    None. FlightAware only serves tracks for flights less than
+    10 days old; any failure just leaves the leg with its arc
+    (or, for a local flight, its dot)."""
+    url = f"{API}{urllib.parse.quote(fa_id)}/track"
+    payload = api_get(url, key)
+    pts = downsample_track(payload.get("positions"))
+    return pts if len(pts) >= 2 else None
+
+
 def fetch_fa(data, tail, key, now):
     """Append new FlightAware flights to data; return count."""
     known = {l.get("fa_id") for l in data["legs"]}
@@ -111,11 +150,18 @@ def fetch_fa(data, tail, key, now):
         for fl in parse_flights(payload):
             if fl["fa_id"] in known:
                 continue
-            data["legs"].append({
+            leg = {
                 "date": fl["date"], "dep": fl["dep"],
                 "arr": fl["arr"], "nm": leg_nm(fl["dep"], fl["arr"]),
                 "fa_id": fl["fa_id"], "time": fl["hours"],
-                "off": fl["off"], "on": fl["on"]})
+                "off": fl["off"], "on": fl["on"]}
+            try:
+                tr = fetch_track(key, fl["fa_id"])
+            except Exception:
+                tr = None
+            if tr:
+                leg["track"] = tr
+            data["legs"].append(leg)
             data["hours"] = round(data.get("hours", 0)
                                   + fl["hours"], 1)
             known.add(fl["fa_id"])
@@ -355,6 +401,32 @@ def fetch_plane(cfg, plane, fa_key, os_cache, now):
             parts.append(f"OpenSky error: {e}")
     else:
         parts.append("OpenSky: no account set")
+    # Backfill tracks for FlightAware legs that don't have one
+    # yet (logged before tracks were kept, or the track call
+    # failed that run). FlightAware only serves a track for 10
+    # days, so older legs are skipped without a call.
+    backfilled = 0
+    if fa_key:
+        for leg in data["legs"]:
+            fa_id = leg.get("fa_id") or ""
+            if not fa_id or fa_id.startswith("opensky-"):
+                continue
+            if leg.get("track"):
+                continue
+            t_off = _leg_time(leg)
+            if t_off is None or \
+                    now.timestamp() - t_off > 9 * 86400:
+                continue
+            try:
+                tr = fetch_track(fa_key, fa_id)
+            except Exception:
+                tr = None
+            if tr:
+                leg["track"] = tr
+                backfilled += 1
+    if backfilled:
+        parts.append(f"tracks +{backfilled}")
+        added += backfilled   # log changed: a redraw is owed
     # repair NM on older auto legs whose airports have since resolved
     for leg in data["legs"]:
         if leg.get("nm", 0) == 0 and leg["dep"] != leg["arr"]:

@@ -248,7 +248,16 @@ enabled and refuses to forget the Wi-Fi without it.
   paste it into Settings. The fetch timer then checks every 6
   hours: completed flights are appended with great-circle miles,
   airborne hours are added to the plane's total, and the poster
-  redraws itself if that plane is on display. Airports not in the
+  redraws itself if that plane is on display. Each flight's
+  flown track is saved with its leg (thinned to at most 100
+  points), and the poster draws that real path and fits the
+  map to it — a local out-and-back flight, which has no
+  airport-to-airport line to draw, shows as its actual loop.
+  Tracks are backfilled for recent legs missing one, but
+  FlightAware only serves a track for 10 days, so older local
+  flights keep just their airport dot (in the same tightened
+  view: the map margin scales with the distance flown, with a
+  minimum window of about 25 miles across). Airports not in the
   bundled US dataset appear under "Unknown airports" in the admin;
   give their coordinates once and they're never asked again.
 - **OpenSky (free backup)**: create a free account at
